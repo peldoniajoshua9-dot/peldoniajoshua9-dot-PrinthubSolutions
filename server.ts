@@ -4,10 +4,10 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
-import { v2 as cloudinary } from 'cloudinary';
 import { randomUUID } from 'node:crypto';
 import { clearSessionCookie, requireAdmin, requireAuth, requireStaff, setSessionCookie, verifySessionUser } from './server/auth.ts';
 import type { AuthenticatedRequest } from './server/auth.ts';
+import { CONTENT_TYPES, MAX_UPLOAD_BYTES, openFile, saveFile } from './server/files.ts';
 import { dbStore, getDbStatus, getMongoDb, normalizeShopName } from './server/db.ts';
 import type { StoredOrderItem, StoredOrderRecord, StoredUserRecord } from './server/db.ts';
 import type { OrderStatus } from './src/data/catalog.ts';
@@ -163,51 +163,48 @@ export async function createApp(): Promise<express.Express> {
     res.status(204).end();
   });
 
-  app.post('/api/uploads/signature', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
-    if (!cloudName || !apiKey || !apiSecret) {
-      res.status(503).json({ error: 'File uploads are not configured yet.' });
+  const uploadLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  const readUpload = express.raw({ type: 'application/octet-stream', limit: MAX_UPLOAD_BYTES });
+
+  app.post('/api/uploads', uploadLimiter, requireAuth, readUpload, async (req: AuthenticatedRequest, res: Response) => {
+    const filename = sanitizeString(req.query.filename, 160);
+    const extension = filename.split('.').pop()?.toLowerCase() || '';
+    if (!filename.includes('.') || !Object.hasOwn(CONTENT_TYPES, extension)) {
+      res.status(400).json({ error: 'Choose a PDF, Word document, or supported image file.' });
       return;
     }
-    const resourceType = req.body?.resourceType === 'image' ? 'image' : 'raw';
-    const extension = sanitizeString(req.body?.extension, 10).toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (resourceType === 'raw' && !extension) {
-      res.status(400).json({ error: 'A file extension is required for this upload.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      res.status(400).json({ error: 'The uploaded file is empty.' });
       return;
     }
-    const timestamp = Math.floor(Date.now() / 1000);
-    const folder = `printhub/${req.authUser!.uid}`;
-    const baseId = `${Date.now()}-${randomUUID()}`;
-    const publicId = `${folder}/${baseId}${resourceType === 'raw' ? `.${extension}` : ''}`;
-    const paramsToSign = { public_id: publicId, timestamp };
-    const signature = cloudinary.utils.api_sign_request(paramsToSign, apiSecret);
-    res.json({ cloudName, apiKey, timestamp, publicId, signature, resourceType, uploadType: 'authenticated' });
+    const publicId = await saveFile(req.authUser!.uid, filename, extension, req.body);
+    res.status(201).json({
+      publicId,
+      resourceType: extension === 'doc' || extension === 'docx' ? 'raw' : 'image',
+      originalFilename: filename,
+      bytes: req.body.length,
+      format: extension,
+    });
   });
 
   app.get('/api/uploads/access', requireAuth, requireStaff, async (req: AuthenticatedRequest, res: Response) => {
-    const publicId = sanitizeString(req.query.publicId, 250);
-    const resourceType = req.query.resourceType === 'image' ? 'image' : 'raw';
-    const format = sanitizeString(req.query.format, 12).replace(/[^a-zA-Z0-9]/g, '');
-    const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-    const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-    const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
-    if (!cloudName || !apiKey || !apiSecret || !publicId.startsWith('printhub/')) {
-      res.status(400).json({ error: 'Invalid or unavailable file.' });
+    const file = await openFile(sanitizeString(req.query.publicId, 250));
+    if (!file) {
+      res.status(404).json({ error: 'File not found.' });
       return;
     }
-    cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret, secure: true });
-    if (!format) {
-      res.status(400).json({ error: 'The uploaded file format is unavailable.' });
-      return;
-    }
-    const signedUrl = cloudinary.utils.private_download_url(publicId, format, {
-      resource_type: resourceType,
-      type: 'authenticated',
-      expires_at: Math.floor(Date.now() / 1000) + 15 * 60,
+    res.attachment(file.filename);
+    res.set({
+      'Content-Type': file.contentType,
+      'Content-Length': String(file.length),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
     });
-    res.redirect(302, signedUrl);
+    file.stream.on('error', (error) => {
+      console.error('File download failed:', error);
+      res.destroy();
+    });
+    file.stream.pipe(res);
   });
 
   // Public tracking lookup by validated tracking code (safe fields only)
@@ -631,6 +628,10 @@ export async function createApp(): Promise<express.Express> {
 
   app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(error);
+    if ((error as { type?: string })?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'The upload is too large. Files must be 4 MB or smaller.' });
+      return;
+    }
     console.error('Unhandled API error:', error);
     res.status(500).json({ error: 'An unexpected server error occurred.' });
   });

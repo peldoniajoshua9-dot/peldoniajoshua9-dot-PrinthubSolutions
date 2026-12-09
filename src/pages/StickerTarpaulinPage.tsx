@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatPeso } from '../data/catalog';
 import { useApp } from '../context/AppContext';
-import { uploadPrintFile } from '../lib/cloudinary';
+import { uploadPrintFile } from '../lib/uploads';
 
 export const StickerTarpaulinPage: React.FC = () => {
   const { navigate, submitQuoteRequest, userProfile, addToCart } = useApp();
@@ -256,7 +256,7 @@ export const StickerTarpaulinPage: React.FC = () => {
                       <input
                         id="artwork-file-input"
                         type="file"
-                        accept=".png,.jpg,.jpeg,.pdf,.ai,.svg"
+                        accept=".png,.jpg,.jpeg,.pdf"
                         onChange={handleFileChange}
                         className="sr-only"
                       />

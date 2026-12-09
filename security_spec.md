@@ -13,9 +13,9 @@
 - MongoDB is mandatory for API persistence. The application does not silently fall back to in-memory data.
 - Customer order reads are scoped to the authenticated account.
 - Staff and administrator APIs enforce role checks on the server.
-- Customer file uploads are signed server-side and scoped to `printhub/<user-id>/`.
-- Cloudinary uploads use authenticated delivery. Staff downloads are generated through a staff-protected API endpoint.
-- Never expose `MONGODB_URI`, `SESSION_SECRET`, or `CLOUDINARY_API_SECRET` to browser code.
+- Customer file uploads require authentication and are scoped to `printhub/<user-id>/`.
+- Uploaded files are stored in MongoDB GridFS and can be downloaded only through a staff-protected API endpoint.
+- Never expose `MONGODB_URI` or `SESSION_SECRET` to browser code.
 
 ## Operational safeguards
 - Demo orders, inventory, and staff accounts are not seeded into production.

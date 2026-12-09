@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { formatPeso } from '../data/catalog';
 import { useApp } from '../context/AppContext';
-import { uploadPrintFile } from '../lib/cloudinary';
+import { uploadPrintFile } from '../lib/uploads';
 
 type PaperSize = 'short' | 'a4' | 'long';
 type ColorMode = 'bw' | 'color';
@@ -172,7 +172,7 @@ export const DocumentPrintingPage: React.FC = () => {
                     </h2>
                   </div>
                   <span className="font-label text-label-sm text-light-on-surface-variant">
-                    PDF, DOCX up to 50 MB
+                    PDF, DOCX up to 4 MB
                   </span>
                 </div>
 

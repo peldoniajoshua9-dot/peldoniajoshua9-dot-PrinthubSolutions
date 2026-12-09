@@ -1,6 +1,6 @@
 # PrintHub Solutions
 
-PrintHub Solutions is a Vite + React + TypeScript storefront with an Express API, MongoDB persistence, email/password authentication, and Cloudinary-backed private file uploads.
+PrintHub Solutions is a Vite + React + TypeScript storefront with an Express API, MongoDB persistence, email/password authentication, and private file uploads stored in MongoDB.
 
 ## Stack
 
@@ -9,13 +9,13 @@ PrintHub Solutions is a Vite + React + TypeScript storefront with an Express API
 - API: Express deployed as a Vercel serverless function (`api/[...path].ts`)
 - Database: MongoDB Atlas
 - Authentication: Email/password, bcrypt password hashes, signed HTTP-only session cookies
-- File storage: Cloudinary authenticated assets
+- File storage: MongoDB GridFS (`printFiles`), 4 MB per file
 
 ## Local development
 
 1. Copy `.env.example` to `.env`.
-2. Fill in the required MongoDB, session, and Cloudinary values.
-3. Install dependencies with `npm install`.
+2. Fill in the required MongoDB and session values.
+3. Install dependencies with `npm install --legacy-peer-deps`.
 4. Run `npm run dev`.
 
 ## Deploy to Vercel
@@ -28,11 +28,11 @@ See `DEPLOYMENT_CHECKLIST.md` for the full setup. Add every required environment
 - New registrations are always customers. Promote the first owner account to `admin` directly in MongoDB Atlas. Staff accounts must also be provisioned by an administrator in MongoDB; the public registration form cannot grant elevated roles.
 - Payment collection is not integrated with a payment gateway. GCash/Maya/bank references require manual staff verification.
 - Inventory and team collections start empty. Add real branch, inventory, and staff data before relying on those dashboards.
-- Cloudinary credentials are required for file uploads. Files are uploaded as authenticated assets; staff access is mediated by an authenticated API route.
+- Uploaded files are stored in MongoDB and count toward the database storage limit. Only staff and admin accounts can download them.
 
 ## Security notes
 
 - Never commit `.env`.
-- Never expose `MONGODB_URI`, `SESSION_SECRET`, or `CLOUDINARY_API_SECRET` in `VITE_` variables.
+- Never expose `MONGODB_URI` or `SESSION_SECRET` in `VITE_` variables.
 - Use HTTPS in production. Vercel's production deployment provides HTTPS and secure session cookies.
 - Configure MongoDB Atlas network access and database-user permissions deliberately.

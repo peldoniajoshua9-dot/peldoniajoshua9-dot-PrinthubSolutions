@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { IMAGES, formatPeso } from '../data/catalog';
 import { useApp } from '../context/AppContext';
 import { ImageWithFallback } from '../components/ImageWithFallback';
-import { uploadPrintFile } from '../lib/cloudinary';
+import { uploadPrintFile } from '../lib/uploads';
 
 type PrintSize = '3R' | '4R' | '5R' | 'ID';
 type PaperType = 'Glossy' | 'Matte' | 'Satin Silk';
@@ -165,7 +165,7 @@ export const SnapPrintPage: React.FC = () => {
                     </h2>
                   </div>
                   <span className="font-label text-label-sm text-light-on-surface-variant">
-                    JPG, PNG up to 25 MB each
+                    JPG, PNG up to 4 MB each
                   </span>
                 </div>
 
